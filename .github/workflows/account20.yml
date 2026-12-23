@@ -1,0 +1,41 @@
+name: Encrypted account 20-job smoke
+on:
+  push:
+    branches: [codex/encrypted-account20-20261223]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Decrypt and verify package
+        env:
+          MVP_ARTIFACT_KEY: ${{ secrets.MVP_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          echo 'f2d9ed152f1170e0a763102e58f305bc5734271866b5b8f97694e23192509acb  probe.enc' | sha256sum -c -
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in probe.enc -pass env:MVP_ARTIFACT_KEY | tar xz
+      - name: Three CPU probe
+        run: |
+          mkdir out
+          python3 worker.py ${{ matrix.job }} d35600577136fdc32e09c2d3f7c8b8fab22cf0d9ecbb8a0515d2cea00cfed078
+      - name: Encrypt result
+        env:
+          MVP_ARTIFACT_KEY: ${{ secrets.MVP_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          tar czf - out | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:MVP_ARTIFACT_KEY -out result.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.job }}
+          path: result.enc
+          retention-days: 3
